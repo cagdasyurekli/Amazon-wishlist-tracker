@@ -175,6 +175,38 @@ describe('Amazon HTML Parser (Offscreen Worker)', () => {
     expect(data.authors).toEqual(['Virginia Evans']);
   });
 
+  it.each([
+    ['B000000101', '20,26', 20.26, '<span class="a-color-price apex-savings-percentage">-2%</span>'],
+    ['B000000102', '4,79', 4.79, '']
+  ])('reads the Amazon.nl Kindle purchase amount for %s', (asin, amount, price, savings) => {
+    const [whole, fraction] = amount.split(',');
+    const html = `
+      <div id="priceBlock-outsideOfForm_feature_div">
+        ${savings}
+        <span class="a-price apex-pricetopay-value">
+          <span class="a-offscreen"> </span>
+          <span aria-hidden="true"><span class="a-price-symbol">€</span>
+            <span class="a-price-whole">${whole}<span class="a-price-decimal">,</span></span>
+            <span class="a-price-fraction">${fraction}</span>
+          </span>
+        </span>
+        <span class="a-price apex-basisprice-value">€20,75</span>
+      </div>
+      <aside><span class="a-price"><span class="a-offscreen">€2,77</span></span></aside>`;
+    expect(parseAmazonHtml(html, 'https://www.amazon.nl/dp/' + asin)).toMatchObject({
+      price, buyBoxPrice: price, currency: '€', inStock: true
+    });
+  });
+
+  it('prefers the Kindle offer over a generic recommendation and ignores unrelated colored prices', () => {
+    const url = 'https://www.amazon.nl/dp/B012345678';
+    const recommendation = '<aside><span class="a-color-price">€2.00</span></aside>';
+    expect(parseAmazonHtml(recommendation, url).price).toBeNull();
+    const html = '<div class="a-price aok-align-center reinventPricePriceToPayMargin"><span class="a-offscreen">€2.00</span></div>' +
+      '<span id="kindle-price">€14.23</span>';
+    expect(parseAmazonHtml(html, url).price).toBe(14.23);
+  });
+
   it('should mark items as purchased if purchased text exists on the page', () => {
     const html = `
       <html>

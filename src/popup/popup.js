@@ -99,7 +99,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           discount = ((baseline - item.currentPrice) / baseline) * 100;
         }
         // Fallback to wishlist drop percent if available
-        if (discount <= 0 && item.wishlistPriceDropPercent > 0) {
+        if (!baseline && item.wishlistPriceDropPercent > 0) {
           discount = item.wishlistPriceDropPercent;
         }
         return { ...item, _discount: discount, _trackingBaseline: trackingBaseline };

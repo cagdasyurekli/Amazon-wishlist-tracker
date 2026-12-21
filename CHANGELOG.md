@@ -4,6 +4,18 @@ All notable changes to this project are documented here. Versions follow semanti
 
 ## [Unreleased]
 
+## [1.4.12] - 2026-12-21
+
+### Fixed
+
+- Read the Kindle purchase price on Amazon.nl separately from savings percentages, regular prices and recommendations.
+- Keep newer price checks when a paused wishlist sync resumes. Refresh open dashboard cards after sleep and background updates while preserving target drafts and expanded histories.
+- Calculate displayed drops and discount alerts from the latest price when a baseline is known.
+
+### Security
+
+- Updated development dependencies to address audit findings. Extension permissions and network destinations are unchanged.
+
 ## [1.4.11] - 2026-10-25
 
 ### Fixed

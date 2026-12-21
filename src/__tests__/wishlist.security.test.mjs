@@ -300,6 +300,27 @@ describe('bounded and fair wishlist continuation', () => {
     assert.equal(harness.storage.get('trackedItems').length, 1);
   });
 
+  it('does not replace a newer check with a cached page after resuming a wishlist', async () => {
+    const id = 'B000000001';
+    const lastChecked = Date.now() - 60000;
+    const harness = await loadHarness({
+      trackedItems: [{ ...wishlistItem(id), currentPrice: 14.23, lastChecked, wishlistIds: ['LIST-A'] }],
+      storedState: {
+        'LIST-A': {
+          nextPageUrl: 'https://www.amazon.com/hz/wishlist/ls/LIST-A?page=2',
+          items: [{ ...wishlistItem(id), currentPrice: 2 }],
+          startedAt: lastChecked - 3600000
+        }
+      },
+      scrapeResult: { success: true, complete: true, items: [wishlistItem('B000000002')] }
+    });
+    await harness.api.runWishlistCheckBatch();
+    const item = harness.storage.get('trackedItems').find(entry => entry.id === id);
+    assert.equal(item.currentPrice, 14.23);
+    assert.equal(item.lastChecked, lastChecked);
+    assert.equal(harness.storage.get('priceHistory')[id], undefined);
+  });
+
   it('persists cumulative metrics and advances to the next wishlist after a partial chunk', async () => {
     const startedAt = Date.now() - 60_000;
     const harness = await loadHarness({

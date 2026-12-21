@@ -148,15 +148,8 @@ function extractAndTrackProduct() {
   let currentPrice = null;
   let currency = null;
   
-  const priceSelectors = [
-    '.a-price .a-offscreen',
-    '#kindle-price',
-    '#buyNew_noncbb',
-    '#tmm-grid-swatch-KINDLE .a-color-price',
-    '.a-color-price'
-  ];
-  
-  for (const selector of priceSelectors) {
+  // Keep the visible-page fallback behind explicit product offers.
+  for (const selector of [...globalThis.AmazonAvailability.productPriceSelectors, '.a-price .a-offscreen']) {
     const priceEl = document.querySelector(selector);
     if (priceEl && priceEl.textContent) {
       currentPrice = parsePrice(priceEl.textContent);

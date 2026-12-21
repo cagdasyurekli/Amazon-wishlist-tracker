@@ -78,34 +78,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       ? item.wishlistPriceWhenAdded
       : item.originalPrice;
     const currentPrice = item.currentPrice;
-    const hasNativeWishlistDrop =
-      item.wishlistPriceDropPercent != null ||
-      Number.isFinite(item.wishlistPriceDropAmount) ||
-      Boolean(item.wishlistPriceDropText);
-    const hasComputedDrop =
-      Number.isFinite(whenAddedPrice) &&
-      Number.isFinite(currentPrice) &&
-      whenAddedPrice > currentPrice;
+    if (!Number.isFinite(whenAddedPrice) || !Number.isFinite(currentPrice) ||
+        whenAddedPrice <= currentPrice) return null;
 
-    if (!Number.isFinite(whenAddedPrice) || (!hasNativeWishlistDrop && !hasComputedDrop)) {
-      return null;
-    }
-
-    const amount = Number.isFinite(item.wishlistPriceDropAmount)
-      ? item.wishlistPriceDropAmount
-      : hasComputedDrop
-        ? Math.round((whenAddedPrice - currentPrice) * 100) / 100
-        : null;
-    const percent = item.wishlistPriceDropPercent != null
-      ? item.wishlistPriceDropPercent
-      : Number.isFinite(amount) && whenAddedPrice > 0
-        ? Math.round((amount / whenAddedPrice) * 100)
-        : null;
-
-    if (percent == null && !Number.isFinite(amount)) {
-      return null;
-    }
-
+    const amount = Math.round((whenAddedPrice - currentPrice) * 100) / 100;
+    const percent = Math.round((amount / whenAddedPrice) * 100);
     return { amount, percent, whenAddedPrice };
   }
 
@@ -298,8 +275,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   await renderNextCheckSchedule();
-  setInterval(renderNextCheckSchedule, 60000);
-
   // Conditionally show tracking buttons based on the current page or an open wishlist tab.
   chrome.tabs.query({}, async (tabs) => {
     const activeTab = tabs.find(tab => tab.active && tab.currentWindow) || tabs[0];
@@ -863,9 +838,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  async function renderItems() {
-    const savedScrollTop = itemList ? itemList.scrollTop : 0;
-    itemList.replaceChildren();
+  let renderVersion = 0;
+  let refreshPending = false;
+  function refreshFromStorage() {
+    renderNextCheckSchedule();
+    renderItems(true);
+  }
+
+  async function renderItems(automatic = false) {
+    const version = ++renderVersion;
     const allItems = await getTrackedItems();
     let items = [...allItems];
     const history = await getStorageData(StorageKeys.PRICE_HISTORY, StorageArea.LOCAL) || {};
@@ -875,6 +856,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     const captchaResumeTime = document.getElementById('captcha-resume-time');
     const backoffUntil = await getStorageData(StorageKeys.CAPTCHA_BACKOFF_UNTIL, StorageArea.LOCAL);
     
+    const trackedWishlists = await getStorageData(StorageKeys.TRACKED_WISHLISTS, StorageArea.LOCAL) || [];
+    if (version !== renderVersion) return;
+    if (automatic && itemList.querySelector('.target-editor:not([hidden])')) {
+      refreshPending = true;
+      return;
+    }
+    refreshPending = false;
+    const savedScrollTop = itemList.scrollTop;
+    const expanded = new Set(Array.from(itemList.querySelectorAll('.show-graph'), card => card.dataset.id));
+    itemList.replaceChildren();
+
     if (captchaBanner && captchaResumeTime) {
       if (backoffUntil && Date.now() < backoffUntil) {
         const resumeDate = new Date(backoffUntil);
@@ -889,8 +881,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (mainTitle) {
       mainTitle.textContent = `Tracked Items (${items.length})`;
     }
-
-    const trackedWishlists = await getStorageData(StorageKeys.TRACKED_WISHLISTS, StorageArea.LOCAL) || [];
 
     if (items.length === 0) {
       setEmptyState(
@@ -954,8 +944,10 @@ document.addEventListener('DOMContentLoaded', async () => {
       const chartBtn = clone.querySelector('.chart-btn');
       if (chartBtn) {
         const globallyExpanded = appContainer.classList.contains('show-all-charts');
-        chartBtn.setAttribute('aria-expanded', String(globallyExpanded));
-        chartBtn.textContent = globallyExpanded ? 'History shown' : 'History';
+        const open = expanded.has(item.id);
+        card.classList.toggle('show-graph', open);
+        chartBtn.setAttribute('aria-expanded', String(globallyExpanded || open));
+        chartBtn.textContent = globallyExpanded ? 'History shown' : open ? 'Hide history' : 'History';
         chartBtn.disabled = globallyExpanded;
         chartBtn.addEventListener('click', () => {
           card.classList.toggle('show-graph');
@@ -1186,6 +1178,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const closeTargetEditor = () => {
         targetEditor.hidden = true;
         editBtn.disabled = false;
+        if (refreshPending) renderItems(true);
       };
 
       editBtn.addEventListener('click', () => {
@@ -1236,7 +1229,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       });
 
       itemList.appendChild(clone);
-      if (appContainer.classList.contains('show-all-charts')) {
+      if (expanded.has(item.id) || appContainer.classList.contains('show-all-charts')) {
         requestAnimationFrame(prepareChart);
       }
     });
@@ -1265,6 +1258,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  const scheduleRefresh = debounce(refreshFromStorage);
+  let lastScheduleTick = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    // A laptop can resume with this tab still visible, without a visibility event.
+    if (now - lastScheduleTick > 90000) scheduleRefresh();
+    else renderNextCheckSchedule();
+    lastScheduleTick = now;
+  }, 60000);
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === StorageArea.LOCAL && (changes[StorageKeys.TRACKED_ITEMS] || changes[StorageKeys.PRICE_HISTORY])) {
+      scheduleRefresh();
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) scheduleRefresh();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) scheduleRefresh();
+  });
   await renderItems();
 
   // Auto-trigger import if launched with ?import=URL
