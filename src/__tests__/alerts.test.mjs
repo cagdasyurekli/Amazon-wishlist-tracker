@@ -21,7 +21,7 @@ test('baseline prefers when-added, then tracking start, then original price', ()
   assert.equal(alertBaselinePrice({ originalPrice: 0 }), null);
 });
 
-test('native wishlist drop is used only when the computed drop is not positive', () => {
+test('native wishlist drop is a fallback when a baseline is missing', () => {
   assert.equal(trackingDiscountPercent({ currentPrice: 10, wishlistPriceDropPercent: 25 }), 25);
   assert.equal(trackingDiscountPercent({ currentPrice: 5, wishlistPriceWhenAdded: 10, wishlistPriceDropPercent: 25 }), 50);
 });
@@ -34,6 +34,12 @@ test('default discount applies only when the item has no own threshold', () => {
   assert.equal(meetsAlertCondition(item, 50), true);
   assert.equal(meetsAlertCondition(item, 51), false);
   assert.equal(meetsAlertCondition(item), false);
+});
+
+test('a recovered price overrides an earlier wishlist discount', () => {
+  assert.equal(meetsAlertCondition({
+    currentPrice: 16, wishlistPriceWhenAdded: 15.78, wishlistPriceDropPercent: 9
+  }, 5), false);
 });
 
 test('target price, purchased and unpriced items', () => {

@@ -224,6 +224,38 @@ describe('Chrome extension E2E', () => {
     expect(result.item.targetPrice).toBe(7.5);
   }, 30000);
 
+  it('refreshes an open dashboard after background checks without losing a target draft', async () => {
+    await launchExtension();
+    const page = await browser.newPage();
+    await page.goto(`chrome-extension://${extensionId}/src/dashboard/dashboard.html`);
+    await page.evaluate(async () => {
+      await chrome.storage.local.set({ trackedItems: [{
+        id: 'B012345678', title: 'Book', currency: '€', currentPrice: 2,
+        wishlistPriceWhenAdded: 15.78, wishlistPriceDropAmount: 1.55,
+        wishlistPriceDropPercent: 9, nextPriceCheckAt: Date.now() - 60000
+      }] });
+    });
+    await page.reload();
+    await page.waitForSelector('.edit-btn');
+    await page.click('.edit-btn');
+    await page.type('.target-editor-input', '7');
+    const update = (price) => page.evaluate(async (currentPrice) => {
+      const { trackedItems } = await chrome.storage.local.get('trackedItems');
+      await chrome.storage.local.set({ trackedItems: [{
+        ...trackedItems[0], currentPrice, nextPriceCheckAt: Date.now() + 600000
+      }] });
+    }, price);
+    await update(14.23);
+    await page.waitForFunction(() => document.querySelector('#next-checks-summary').textContent.includes('0 products due now'), { timeout: 3000 });
+    expect(await page.$eval('.target-editor-input', input => input.value)).toBe('7');
+    await page.click('.target-cancel-btn');
+    await page.waitForFunction(() => document.querySelector('.item-price')?.textContent === '€14.23', { timeout: 3000 });
+    await update(16);
+    await page.waitForFunction(() => document.querySelector('.item-price')?.textContent === '€16.00', { timeout: 3000 });
+    expect(await page.$eval('.discount-info', node => node.hidden)).toBe(true);
+    expect(await page.$$eval('.item-card', cards => cards.length)).toBe(1);
+  }, 20000);
+
   it('renders Amazon wishlist price-drop metadata on dashboard cards', async () => {
     await launchExtension();
 

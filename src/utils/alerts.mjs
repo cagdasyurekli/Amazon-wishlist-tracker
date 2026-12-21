@@ -14,12 +14,10 @@ export function alertBaselinePrice(item) {
 
 export function trackingDiscountPercent(item) {
   const baseline = alertBaselinePrice(item);
-  let discount = baseline && Number.isFinite(item?.currentPrice)
-    ? ((baseline - item.currentPrice) / baseline) * 100
-    : 0;
-  // Amazon's native wishlist drop is relative to the same when-added price.
-  if (discount <= 0 && item?.wishlistPriceDropPercent > 0) discount = item.wishlistPriceDropPercent;
-  return discount;
+  if (baseline && Number.isFinite(item?.currentPrice)) {
+    return ((baseline - item.currentPrice) / baseline) * 100;
+  }
+  return item?.wishlistPriceDropPercent > 0 ? item.wishlistPriceDropPercent : 0;
 }
 
 export function effectiveTargetDiscount(item, defaultDiscount) {

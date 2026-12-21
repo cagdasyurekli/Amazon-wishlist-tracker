@@ -971,7 +971,7 @@ function getAdaptiveCheckCadence(item, historyObj) {
     }
   }
 
-  const priceDropPercent = item.wishlistPriceDropPercent || 0;
+  const priceDropPercent = trackingDiscountPercent(item);
   if (Number.isFinite(item.targetDiscountPercentage) &&
       item.targetDiscountPercentage - priceDropPercent <= 5) {
     return { delay: ADAPTIVE_INTERVALS.nearTarget, reason: 'Near discount target · 10m cadence' };
@@ -1372,6 +1372,7 @@ export async function runWishlistCheckBatch() {
         if (BACKOFF_ERRORS.has(result?.error) || partialDisposition.activatesBackoff) isBackoffActive = true;
         if (result && result.success && result.items) {
           const accumulatedById = new Map(previousItems.map(item => [item.id, item]));
+          const freshIds = new Set(result.items.map(item => item.id));
           result.items.forEach(item => accumulatedById.set(item.id, item));
           result.items = [...accumulatedById.values()];
           const pagesProcessed = previousPages + boundedCounter(result.pagesProcessed);
@@ -1406,6 +1407,12 @@ export async function runWishlistCheckBatch() {
                 return;
               }
               const trackedItem = trackedById.get(extractedItem.id);
+              // The offscreen parser stamps addedAt when it reads each row.
+              // A resumed page still proves membership, even if its price is older.
+              const checkedAt = freshIds.has(extractedItem.id) ? now
+                : Number.isFinite(extractedItem.addedAt) && extractedItem.addedAt <= now
+                  ? extractedItem.addedAt : startedAt;
+              if (trackedItem?.lastChecked > checkedAt) return;
               const simulatedResult = {
                 success: true,
                 price: extractedItem.currentPrice,
@@ -1422,8 +1429,8 @@ export async function runWishlistCheckBatch() {
               };
 
               if (trackedItem) {
-                processScrapeResult(trackedItem, simulatedResult, historyObj, now, settings || {});
-                setNextAdaptiveCheck(trackedItem, historyObj, now);
+                processScrapeResult(trackedItem, simulatedResult, historyObj, checkedAt, settings || {});
+                setNextAdaptiveCheck(trackedItem, historyObj, checkedAt);
                 changedItems = true;
                 changedIds.add(trackedItem.id);
               } else if (typeof wl !== 'string' && wl.autoSync && items.length < MAX_TRACKED_ITEMS) {
@@ -1434,7 +1441,7 @@ export async function runWishlistCheckBatch() {
                   authors: extractedItem.authors,
                   addedAt: now,
                   updatedAt: now,
-                  lastChecked: now,
+                  lastChecked: checkedAt,
                   currentPrice: extractedItem.currentPrice,
                   currency: extractedItem.currency,
                   inStock: extractedItem.inStock,
@@ -1449,8 +1456,8 @@ export async function runWishlistCheckBatch() {
 
                 items.push(newItem);
                 trackedById.set(newItem.id, newItem);
-                processScrapeResult(newItem, simulatedResult, historyObj, now, settings || {});
-                setNextAdaptiveCheck(newItem, historyObj, now);
+                processScrapeResult(newItem, simulatedResult, historyObj, checkedAt, settings || {});
+                setNextAdaptiveCheck(newItem, historyObj, checkedAt);
                 changedItems = true;
                 changedIds.add(newItem.id);
                 newIds.add(newItem.id);

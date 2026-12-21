@@ -207,6 +207,24 @@
     return match ? parsePrice(match[1]) : null;
   }
 
+  // A page-wide color or price class can belong to a recommended product.
+  const productPriceSelectors = Object.freeze([
+    '#priceBlock-outsideOfForm_feature_div .apex-pricetopay-value > [aria-hidden="true"]',
+    '#corePrice_feature_div .priceToPay .a-offscreen',
+    '#corePriceDisplay_desktop_feature_div .priceToPay .a-offscreen',
+    '#apex_desktop .priceToPay .a-offscreen',
+    '[data-feature-name="corePrice"] .priceToPay .a-offscreen',
+    '#kindle-price',
+    '.a-price.aok-align-center.reinventPricePriceToPayMargin .a-offscreen',
+    '#priceblock_ourprice',
+    '#priceblock_dealprice',
+    '#corePrice_feature_div .a-offscreen',
+    '#corePriceDisplay_desktop_feature_div .a-offscreen',
+    '#apex_desktop .a-price .a-offscreen',
+    '#buyNew_noncbb',
+    '#tmm-grid-swatch-KINDLE.selected .a-color-price'
+  ]);
+
   return Object.freeze({
     classifyAvailabilityText,
     classifyPurchasedText,
@@ -214,6 +232,7 @@
     extractCurrency,
     extractWishlistWasPrice,
     normalizeAvailabilityText,
+    productPriceSelectors,
     parsePrice,
     parseWishlistPriceDrop
   });
