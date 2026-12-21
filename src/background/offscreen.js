@@ -134,7 +134,11 @@ function parseInertHtml(htmlString, baseUrl) {
   // become active. A restrictive page CSP in offscreen.html provides a second
   // independent fail-closed control.
   const template = document.createElement('template');
-  template.innerHTML = htmlString;
+  // Chrome checks inline styles and handlers while parsing. References decode
+  // in text and quoted values, but stay literal in attribute names. Keep the
+  // template and CSP as the safety boundary even for malformed markup.
+  template.innerHTML = htmlString.replace(/[\t\n\f\r ](?:style|on[a-z]+)(?=[\t\n\f\r =/>])/gi,
+    token => token[0] + '&#' + token.charCodeAt(1) + ';' + token.slice(2));
   const root = template.content;
 
   // Preserve only strong, document-level wishlist identity signals before
@@ -161,12 +165,16 @@ function parseInertHtml(htmlString, baseUrl) {
   });
 
   root.querySelectorAll('base, script, iframe, frame, object, embed, link, style, meta[http-equiv="refresh" i]').forEach((node) => node.remove());
-  const resourceAttributes = [
+  const resourceAttributes = new Set([
     'src', 'srcset', 'poster', 'data', 'ping', 'background', 'action',
     'formaction', 'xlink:href', 'style'
-  ];
+  ]);
   root.querySelectorAll('*').forEach((node) => {
-    resourceAttributes.forEach((attribute) => node.removeAttribute(attribute));
+    for (const name of node.getAttributeNames()) {
+      if (resourceAttributes.has(name) || name.startsWith('&#') || /^on[a-z]+$/i.test(name)) {
+        node.removeAttribute(name);
+      }
+    }
   });
 
   return {

@@ -41,7 +41,7 @@ async function loadBackground(initialItems = [], options = {}) {
     parseInt,
     setTimeout,
     clearTimeout,
-    console,
+    console: options.console || console,
     chrome: {
       runtime: {
         id: 'test-extension',
@@ -59,8 +59,9 @@ async function loadBackground(initialItems = [], options = {}) {
       },
       storage: { local: { async remove() {} }, onChanged: { addListener(listener) { storageChangeListener = listener; } } },
       notifications: {
-        create(id, options) {
-          notifications.push({ id, options });
+        async create(id, details) {
+          notifications.push({ id, options: details });
+          if (options.createNotification) return options.createNotification(id, details);
           activeNotifications.add(id);
         },
         async getAll() { return Object.fromEntries([...activeNotifications].map((id) => [id, true])); },
@@ -82,7 +83,7 @@ async function loadBackground(initialItems = [], options = {}) {
   const scraperModule = new vm.SyntheticModule(
     ['scrapeAmazonProduct', 'scrapeAmazonWishlist', 'closeOffscreenDocument'],
     function initialize() {
-      this.setExport('scrapeAmazonProduct', async () => ({ success: false }));
+      this.setExport('scrapeAmazonProduct', async () => options.productResult || { success: false });
       this.setExport('scrapeAmazonWishlist', async (url) => {
         wishlistScrapeCalls += 1;
         if (options.scrapeAmazonWishlist) return options.scrapeAmazonWishlist(url);
@@ -922,6 +923,37 @@ describe('scraped purchase text handling', () => {
 });
 
 describe('target price notifications', () => {
+  it('keeps the previous price and schedules a retry on a product 404', async () => {
+    const warnings = [];
+    const harness = await loadBackground([item()], {
+      productResult: { success: false, error: 'PRODUCT_NOT_FOUND' },
+      console: { ...console, warn: message => warnings.push(message) }
+    });
+    const start = Date.now();
+    await harness.triggerAlarm('checkPricesAlarm');
+    const [tracked] = harness.getTrackedItems();
+    assert.equal(tracked.currentPrice, 19.99);
+    assert.ok(tracked.nextPriceCheckAt >= start + 15 * 60000);
+    assert.deepEqual(harness.getPriceHistory(), {});
+    assert.equal(harness.notifications.length, 0);
+    assert.deepEqual(warnings, []);
+  });
+
+  it('retries a failed notification icon once with a smaller packaged icon', async () => {
+    const harness = await loadBackground([], {
+      createNotification: (_id, details) => {
+        if (details.iconUrl.endsWith('icon128.png')) throw new Error('Unable to download all specified images.');
+      }
+    });
+    harness.api.processScrapeResult(item(undefined, { targetPrice: 15 }),
+      { price: 14, inStock: true, currency: '$' }, {}, 1);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(harness.notifications.map(n => n.options.iconUrl), [
+      'chrome-extension://test-extension/assets/icon128.png',
+      'chrome-extension://test-extension/assets/icon48.png'
+    ]);
+  });
+
   it('records the first successful threshold result as a silent baseline', async () => {
     const targetHarness = await loadBackground();
     const targetItem = item('B000000001', { currentPrice: null, targetPrice: 15, inStock: true });

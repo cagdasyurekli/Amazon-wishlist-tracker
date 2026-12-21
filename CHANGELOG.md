@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Versions follow semanti
 
 ## [Unreleased]
 
+## [1.4.14] - 2026-12-21
+
+### Fixed
+
+- Neutralize inline style and event attributes before parsing Amazon pages to prevent repeated Chrome extension errors while keeping the content security policy intact.
+- Keep the last known price and retry missing product pages (HTTP 404) without logging an extension error.
+- Retry notification image failures once with a smaller packaged icon and handle delivery failures.
+
 ## [1.4.13] - 2026-12-21
 
 ### Security

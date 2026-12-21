@@ -48,6 +48,29 @@ describe('Chrome extension E2E', () => {
     temporaryProfiles = [];
   });
 
+  it('keeps styled Amazon markup inert under the offscreen CSP', async () => {
+    await launchExtension();
+    const page = await browser.newPage();
+    await page.goto(`chrome-extension://${extensionId}/src/background/offscreen.html`);
+    const log = await page.createCDPSession();
+    const violations = [];
+    log.on('Log.entryAdded', ({ entry }) => {
+      if (entry.source === 'security') violations.push(entry.text);
+    });
+    await log.send('Log.enable');
+    const worker = await (await browser.waitForTarget(t => t.type() === 'service_worker')).worker();
+    const result = await worker.evaluate(() => chrome.runtime.sendMessage({
+      target: 'offscreen',
+      type: 'PARSE_AMAZON_HTML',
+      url: 'https://www.amazon.nl/dp/B000000001',
+      html: '<style>body { color: red }</style><div style="display:none" onclick="return false"><img onload="void 0"><a onclick>Book</a>' +
+        '<span id="kindle-price" style="color: green">€20,26</span></div>'
+    }));
+    expect(result.data.price).toBe(20.26);
+    expect(await page.evaluate(() => document.querySelector('#kindle-price'))).toBeNull();
+    expect(violations).toEqual([]);
+  }, 20000);
+
   it('loads the MV3 extension and renders the popup headlessly', async () => {
     await launchExtension();
 

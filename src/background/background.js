@@ -47,14 +47,25 @@ const ALARM_DEFINITIONS = [
   ['checkWishlistsAlarm', { periodInMinutes: 15 }]
 ];
 
+async function createNotification(id, options) {
+  const create = icon => chrome.notifications.create(id, {
+    ...options, iconUrl: chrome.runtime.getURL(icon)
+  });
+  try {
+    return await create('assets/icon128.png');
+  } catch (error) {
+    if (!error?.message?.includes('Unable to download all specified images')) throw error;
+    return create('assets/icon48.png');
+  }
+}
+
 async function maybeNotifyLegacyTargetUpgrade() {
   try {
     const settings = await getStorageData(StorageKeys.SETTINGS, StorageArea.SYNC) || {};
     const existingMarker = await getStorageData(StorageKeys.LEGACY_TARGET_NOTICE, StorageArea.LOCAL);
     const decision = await decideLegacyTargetNotice(settings, existingMarker, () =>
-      chrome.notifications.create(LEGACY_TARGET_NOTIFICATION_ID, {
+      createNotification(LEGACY_TARGET_NOTIFICATION_ID, {
         type: 'basic',
-        iconUrl: 'assets/icon128.png',
         title: 'Action needed: previous target price',
         message: 'Old global target alerts are paused because their currency is unknown. Open Extension Settings to review it.',
         buttons: [{ title: 'Open Extension Settings' }]
@@ -1134,7 +1145,11 @@ async function runPriceCheckBatch() {
           item.checkCadence = 'Retry after failed check · 15m';
           changedItems = true;
           changedIds.add(item.id);
-          console.warn(`Failed to scrape ${item.url}:`, result?.error);
+          if (result?.error === 'PRODUCT_NOT_FOUND') {
+            item.checkCadence = 'Product page not found · retry in 15m';
+          } else {
+            console.warn(`Failed to scrape ${item.url}:`, result?.error);
+          }
         }
       } catch (err) {
         if (BACKOFF_ERRORS.has(err.message)) {
@@ -1636,13 +1651,12 @@ function applyWishlistPriceDrop(item, result) {
 }
 
 function sendNotification(item, message) {
-  chrome.notifications.create(item.id, {
+  createNotification(item.id, {
     type: 'basic',
-    iconUrl: 'assets/icon128.png',
     title: 'Amazon Price Alert: ' + (item.title || 'Tracked Item'),
     message: message,
     buttons: [{ title: 'View on Amazon' }]
-  });
+  }).catch(error => console.error('Could not deliver product notification:', error));
 }
 
 async function openTrackedItem(notificationId) {
