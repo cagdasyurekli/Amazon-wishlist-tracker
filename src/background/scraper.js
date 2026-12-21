@@ -124,6 +124,9 @@ async function fetchAndParse(url, messageType, { deadlineAt, maxBytes, validateU
         });
 
         if (response.status === 429 || response.status === 503) throw new Error('RATE_LIMITED');
+        if (response.status === 404 && messageType === 'PARSE_AMAZON_HTML') {
+          return { data: { success: false, error: 'PRODUCT_NOT_FOUND' } };
+        }
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
 
         // Native Fetch Response objects always expose the final redirect URL.

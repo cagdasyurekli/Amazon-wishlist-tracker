@@ -238,11 +238,16 @@ describe('inert parser controls and typed wishlist completeness', () => {
   it('neutralizes fetching markup and retains only allowlisted image data', () => {
     const parsed = offscreen.parseInertHtml(`
       <base href="https://evil.test/">
+      <span STYLE = "font-size: 15px" OnClick="return false" onload title="Mixed Style=1 OnClick=3">Book STYLE=2</span>
       <iframe src="http://127.0.0.1/admin"></iframe>
       <img id="bad" src="http://127.0.0.1/images/I/bad.jpg">
       <img id="good" src="https://m.media-amazon.com/images/I/good.jpg">
     `, 'https://www.amazon.com/hz/wishlist/ls/LIST1');
     assert.equal(parsed.root.querySelector('base, iframe'), null);
+    const span = parsed.root.querySelector('span');
+    assert.deepEqual(span.getAttributeNames(), ['title']);
+    assert.equal(span.title, 'Mixed Style=1 OnClick=3');
+    assert.equal(span.textContent, 'Book STYLE=2');
     assert.equal(parsed.root.querySelector('#bad').hasAttribute('src'), false);
     assert.equal(parsed.root.querySelector('#bad').dataset.safeImageUrl, undefined);
     assert.equal(parsed.root.querySelector('#good').dataset.safeImageUrl, 'https://m.media-amazon.com/images/I/good.jpg');
@@ -345,6 +350,15 @@ describe('inert parser controls and typed wishlist completeness', () => {
 });
 
 describe('bounded scraper response pipeline', () => {
+  it('returns a product 404 as a missing listing without a parser or extension error', async () => {
+    const errors = [];
+    console.error = (...args) => errors.push(args);
+    globalThis.fetch = async () => ({ ok: false, status: 404 });
+    assert.deepEqual(await scraper.scrapeAmazonProduct('https://www.amazon.nl/dp/B000000001'),
+      { success: false, error: 'PRODUCT_NOT_FOUND' });
+    assert.equal(errors.length, 0);
+  });
+
   it('rejects HTTP, cross-origin redirects, and same-host redirects to another ASIN', async () => {
     let fetchCount = 0;
     globalThis.fetch = async () => {
