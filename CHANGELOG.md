@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Versions follow semanti
 
 ## [Unreleased]
 
+## [1.4.13] - 2026-12-21
+
+### Security
+
+- Updated development dependencies to address moderate audit findings in glob, minimatch and semver. The extension's runtime code, permissions and data handling are unchanged.
+
 ## [1.4.12] - 2026-12-21
 
 ### Fixed
