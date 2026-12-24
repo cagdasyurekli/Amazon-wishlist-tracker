@@ -359,6 +359,33 @@ describe('bounded scraper response pipeline', () => {
     assert.equal(errors.length, 0);
   });
 
+  it('reports transient network failures without raising an extension error', async () => {
+    const errors = [];
+    const info = console.info;
+    console.error = (...args) => errors.push(args);
+    console.info = () => {};
+    try {
+      for (const message of ['Failed to fetch', 'network error']) {
+        globalThis.fetch = async () => { throw new TypeError(message); };
+        assert.deepEqual(await scraper.scrapeAmazonProduct('https://www.amazon.nl/dp/B000000001'),
+          { success: false, error: 'NETWORK_ERROR' });
+        const wishlist = await scraper.scrapeAmazonWishlist('https://www.amazon.nl/hz/wishlist/ls/LIST1');
+        assert.equal(wishlist.error, 'NETWORK_ERROR');
+        assert.equal(wishlist.stopReason, 'error');
+        assert.equal(wishlist.complete, false);
+      }
+      globalThis.fetch = async () => { throw Object.assign(new Error('Aborted'), { name: 'AbortError' }); };
+      assert.equal((await scraper.scrapeAmazonProduct('https://www.amazon.nl/dp/B000000001')).error, 'FETCH_TIMEOUT');
+      assert.equal(errors.length, 0);
+
+      globalThis.fetch = async () => { throw new TypeError('x is not a function'); };
+      assert.equal((await scraper.scrapeAmazonProduct('https://www.amazon.nl/dp/B000000001')).error, 'x is not a function');
+      assert.equal(errors.length, 1);
+    } finally {
+      console.info = info;
+    }
+  });
+
   it('rejects HTTP, cross-origin redirects, and same-host redirects to another ASIN', async () => {
     let fetchCount = 0;
     globalThis.fetch = async () => {
