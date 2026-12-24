@@ -26,7 +26,19 @@ function positiveInteger(value, fallback) {
 
 function errorCode(error) {
   if (error?.name === 'AbortError') return 'FETCH_TIMEOUT';
+  // Chrome rejects fetch() and body reads with these exact messages when the
+  // connection drops. Other TypeErrors are bugs and must stay visible.
+  if (error?.name === 'TypeError' && ['Failed to fetch', 'network error'].includes(error.message)) {
+    return 'NETWORK_ERROR';
+  }
   return error?.message || 'SCRAPE_FAILED';
+}
+
+// Chrome lists every console.error on the extension's Errors page. Dropped
+// connections and timeouts are expected and retried, so keep them off it.
+function logScrapeFailure(message, error) {
+  const isTransient = ['NETWORK_ERROR', 'FETCH_TIMEOUT'].includes(errorCode(error));
+  console[isTransient ? 'info' : 'error'](message, error);
 }
 
 function ensureTimeRemaining(deadlineAt) {
@@ -201,7 +213,7 @@ export async function scrapeAmazonProduct(url) {
     });
     return result.data;
   } catch (error) {
-    console.error('Error scraping Amazon product:', error);
+    logScrapeFailure('Error scraping Amazon product:', error);
     return { success: false, error: errorCode(error) };
   }
 }
@@ -345,7 +357,7 @@ export async function scrapeAmazonWishlist(url, options = {}) {
     else if (code === 'RESPONSE_TOO_LARGE') stopReason = 'max_total_bytes';
     else stopReason = 'error';
 
-    console.error('Error scraping Amazon wishlist:', error);
+    logScrapeFailure('Error scraping Amazon wishlist:', error);
     return {
       success: allItems.length > 0,
       items: allItems,

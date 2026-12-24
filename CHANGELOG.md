@@ -4,6 +4,12 @@ All notable changes to this project are documented here. Versions follow semanti
 
 ## [Unreleased]
 
+## [1.4.15] - 2026-12-24
+
+### Fixed
+
+- Dropped connections and timeouts during product and wishlist checks no longer appear on Chrome's extension Errors page. They are still retried, and unexpected failures are still reported.
+
 ## [1.4.14] - 2026-12-21
 
 ### Fixed
